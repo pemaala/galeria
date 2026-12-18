@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Gifs</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --text: #1d2433;
+    --muted: #667085;
+    --line: #dde1e8;
+    --accent: #2f6fed;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171f;
+      --surface: #1c202b;
+      --text: #e8ebf2;
+      --muted: #98a2b3;
+      --line: #2c3240;
+      --accent: #7ea6ff;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 5;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 16px;
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  }
+  h1 { font-size: 1.15rem; margin: 0; font-weight: 650; }
+  #count { color: var(--muted); font-size: .9rem; }
+  input[type=search] {
+    flex: 1 1 180px; min-width: 0;
+    padding: 9px 12px; font: inherit;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--surface); color: var(--text);
+  }
+  input[type=search]:focus-visible, button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  #grid {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+  figure {
+    margin: 0; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .thumb {
+    aspect-ratio: 1 / 1; background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .thumb img { max-width: 100%; max-height: 100%; display: block; }
+  figcaption { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .name {
+    font-size: .8rem; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .actions { display: flex; gap: 6px; }
+  button, .btn {
+    flex: 1; padding: 7px 8px; font: inherit; font-size: .85rem;
+    border: 1px solid var(--line); border-radius: 7px;
+    background: var(--surface); color: var(--text);
+    cursor: pointer; text-align: center; text-decoration: none;
+  }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.ok { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  #msg { padding: 40px 16px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Gifs</h1>
+  <span id="count"></span>
+  <input type="search" id="q" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
+</header>
+
+<main>
+  <div id="msg">Cargando gifs…</div>
+  <div id="grid"></div>
+</main>
+
+<script>
+  // Carpeta del repositorio donde están los gifs. Dejala vacía ("") si están en la raíz.
+  const FOLDER = "gifs";
+
+  // El usuario y el repositorio se detectan solos a partir de la dirección:
+  // tuusuario.github.io/nombre-del-repo
+  // Si probás la página en tu computadora, completalos a mano:
+  const USER_MANUAL = "";
+  const REPO_MANUAL = "";
+
+  const grid = document.getElementById("grid");
+  const msg = document.getElementById("msg");
+  const count = document.getElementById("count");
+  const q = document.getElementById("q");
+  let items = [];
+
+  function detectRepo() {
+    if (USER_MANUAL && REPO_MANUAL) return { user: USER_MANUAL, repo: REPO_MANUAL };
+    const host = location.hostname;
+    if (host.endsWith(".github.io")) {
+      const user = host.replace(".github.io", "");
+      const repo = location.pathname.split("/").filter(Boolean)[0] || (user + ".github.io");
+      return { user, repo };
+    }
+    return null;
+  }
+
+  async function load() {
+    const info = detectRepo();
+    if (!info) {
+      msg.textContent = "Para probar la página en tu computadora, completá USER_MANUAL y REPO_MANUAL al comienzo del script. Publicada en GitHub Pages funciona sola.";
+      return;
+    }
+    const path = FOLDER ? "/" + encodeURIComponent(FOLDER) : "";
+    const api = "https://api.github.com/repos/" + info.user + "/" + info.repo + "/contents" + path;
+    try {
+      const res = await fetch(api);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      items = data
+        .filter(f => f.type === "file" && /\.gif$/i.test(f.name))
+        .map(f => f.name)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      render();
+    } catch (e) {
+      msg.textContent = "No se pudo cargar la lista de gifs. Revisá que el repositorio sea público, que el nombre de la carpeta sea correcto y probá de nuevo en un rato.";
+    }
+  }
+
+  function urlFor(name) {
+    const base = location.href.split("#")[0].replace(/[^/]*$/, "");
+    return base + (FOLDER ? encodeURIComponent(FOLDER) + "/" : "") + encodeURIComponent(name);
+  }
+
+  function render() {
+    const term = q.value.trim().toLowerCase();
+    const list = items.filter(n => n.toLowerCase().includes(term));
+    grid.textContent = "";
+    count.textContent = list.length + (list.length === 1 ? " gif" : " gifs");
+    msg.style.display = list.length ? "none" : "block";
+    if (!list.length) msg.textContent = term ? "No hay gifs con ese nombre." : "No se encontraron gifs en la carpeta.";
+
+    const frag = document.createDocumentFragment();
+    list.forEach(name => {
+      const url = urlFor(name);
+      const fig = document.createElement("figure");
+
+      const thumb = document.createElement("div");
+      thumb.className = "thumb";
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.src = url;
+      img.alt = name;
+      thumb.appendChild(img);
+
+      const cap = document.createElement("figcaption");
+      const label = document.createElement("div");
+      label.className = "name";
+      label.textContent = name;
+      label.title = name;
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Copiar link";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch (e) {
+          const t = document.createElement("textarea");
+          t.value = url; document.body.appendChild(t); t.select();
+          document.execCommand("copy"); t.remove();
+        }
+        copy.textContent = "Copiado";
+        copy.classList.add("ok");
+        setTimeout(() => { copy.textContent = "Copiar link"; copy.classList.remove("ok"); }, 1400);
+      });
+
+      const dl = document.createElement("a");
+      dl.className = "btn";
+      dl.href = url;
+      dl.download = name;
+      dl.target = "_blank";
+      dl.rel = "noopener";
+      dl.textContent = "Abrir";
+
+      actions.append(copy, dl);
+      cap.append(label, actions);
+      fig.append(thumb, cap);
+      frag.appendChild(fig);
+    });
+    grid.appendChild(frag);
+  }
+
+  q.addEventListener("input", render);
+  load();
+</script>
+</body>
+</html>
